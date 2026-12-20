@@ -11,7 +11,8 @@
     theme: 'ns-theme',
     notes: 'ns-notes',
     bookmarks: 'ns-bookmarks',
-    last: 'ns-last'
+    last: 'ns-last',
+    solved: 'ns-solved'
   };
 
   const ICONS = {
@@ -49,7 +50,22 @@
   let done = new Set(loadJSON(STORAGE_KEYS.done, []));
   let bookmarks = new Set(loadJSON(STORAGE_KEYS.bookmarks, []));
   let notes = loadJSON(STORAGE_KEYS.notes, {});
+  let solved = new Set(loadJSON(STORAGE_KEYS.solved, []));
   let lastLessonId = localStorage.getItem(STORAGE_KEYS.last) || null;
+
+  function getTheory(lessonId) {
+    return (window.LESSON_THEORY && window.LESSON_THEORY[lessonId]) || null;
+  }
+  function getProblems(lessonId) {
+    return (window.PRACTICE_PROBLEMS && window.PRACTICE_PROBLEMS[lessonId]) || [];
+  }
+  function getTotalProblemsCount() {
+    return LESSONS.reduce((sum, l) => sum + getProblems(l.id).length, 0);
+  }
+  function getSolvedForLesson(lessonId) {
+    const probs = getProblems(lessonId);
+    return probs.filter((_, i) => solved.has(`${lessonId}:${i}`)).length;
+  }
   let activeCleanups = [];
   let curriculumFilter = 'all';
   let curriculumQuery = '';
@@ -281,9 +297,9 @@
 
         <section class="container">
           <div class="stats-strip">
-            <div class="stat-card"><strong>64</strong><span>Structured lessons</span></div>
+            <div class="stat-card"><strong>${LESSONS.length}</strong><span>Structured lessons</span></div>
+            <div class="stat-card"><strong>${getTotalProblemsCount()}</strong><span>Coding problems + explanations</span></div>
             <div class="stat-card"><strong>5</strong><span>Interactive canvas labs</span></div>
-            <div class="stat-card"><strong>5</strong><span>Guided learning tracks</span></div>
             <div class="stat-card"><strong>100%</strong><span>Free &amp; Colab-ready</span></div>
           </div>
         </section>
@@ -415,6 +431,8 @@
       const renderLessonRow = (l) => {
         const isDone = done.has(l.id);
         const isSaved = bookmarks.has(l.id);
+        const probCount = getProblems(l.id).length;
+        const probSolved = getSolvedForLesson(l.id);
         return `
           <a href="#${l.id}" class="lesson-row ${isDone ? 'done' : ''}">
             <span class="lesson-status">${isDone ? '✓' : escapeHtml(l.num)}</span>
@@ -424,6 +442,7 @@
               <div class="lesson-row-tags">
                 <span class="badge">${l.level}</span>
                 <span class="badge">${l.mins} min</span>
+                ${probCount ? `<span class="badge ${probSolved === probCount ? 'ok' : ''}">${probSolved ? `${probSolved}/` : ''}${probCount} problems</span>` : ''}
                 ${l.demo ? '<span class="badge ac2">Interactive Lab</span>' : ''}
                 ${l.c ? '<span class="badge ac">Colab Code</span>' : ''}
                 ${isSaved ? '<span class="badge ok">Saved</span>' : ''}
@@ -591,7 +610,7 @@
               <div>
                 <h2 style="margin-bottom:4px">${done.size} of ${LESSONS.length} lessons completed</h2>
                 <p style="margin:0;color:var(--mut);font-size:14.5px">
-                  ${bookmarks.size} bookmarked · ${notesCount} lesson note${notesCount === 1 ? '' : 's'} saved
+                  ${solved.size} / ${getTotalProblemsCount()} coding problems solved · ${bookmarks.size} bookmarked · ${notesCount} note${notesCount === 1 ? '' : 's'}
                 </p>
               </div>
             </div>
@@ -651,6 +670,7 @@
         app: 'neuron-flow',
         exportedAt: new Date().toISOString(),
         done: [...done],
+        solved: [...solved],
         bookmarks: [...bookmarks],
         notes
       };
@@ -672,9 +692,11 @@
         try {
           const data = JSON.parse(String(reader.result));
           if (Array.isArray(data.done)) done = new Set(data.done);
+          if (Array.isArray(data.solved)) solved = new Set(data.solved);
           if (Array.isArray(data.bookmarks)) bookmarks = new Set(data.bookmarks);
           if (data.notes && typeof data.notes === 'object') notes = data.notes;
           saveJSON(STORAGE_KEYS.done, [...done]);
+          saveJSON(STORAGE_KEYS.solved, [...solved]);
           saveJSON(STORAGE_KEYS.bookmarks, [...bookmarks]);
           saveJSON(STORAGE_KEYS.notes, notes);
           updateGlobalProgress();
@@ -690,10 +712,12 @@
     $('#reset-btn').addEventListener('click', () => {
       if (!confirm('Reset all completed lessons, bookmarks, and notes? This cannot be undone.')) return;
       done.clear();
+      solved.clear();
       bookmarks.clear();
       notes = {};
       lastLessonId = null;
       saveJSON(STORAGE_KEYS.done, []);
+      saveJSON(STORAGE_KEYS.solved, []);
       saveJSON(STORAGE_KEYS.bookmarks, []);
       saveJSON(STORAGE_KEYS.notes, {});
       try { localStorage.removeItem(STORAGE_KEYS.last); } catch {}
@@ -800,7 +824,142 @@
         <div class="quiz-feedback ${isDone ? 'ok' : ''}" id="quiz-fb">${isDone && m.q[3] ? '✓ ' + escapeHtml(m.q[3]) : ''}</div>
       </section>` : '';
 
+    const theory = getTheory(m.id);
+    const theoryHtml = theory ? `
+      <section class="theory-section" id="sec-theory" aria-label="Detailed theory guide">
+        <div class="theory-head">
+          <div>
+            <h2>Detailed Theory (Simple English)</h2>
+            <p>Read this clear explanation first before trying the coding problems below.</p>
+          </div>
+          <span class="badge ok">Beginner-Friendly</span>
+        </div>
+
+        <p class="theory-big">${escapeHtml(theory.bigPicture)}</p>
+
+        ${theory.analogy ? `
+          <div class="theory-analogy">
+            <span class="theory-analogy-ico" aria-hidden="true">💡</span>
+            <div>
+              <strong>Real-Life Example</strong>
+              ${escapeHtml(theory.analogy)}
+            </div>
+          </div>` : ''}
+
+        ${theory.sections && theory.sections.length ? `
+          <div class="theory-grid">
+            ${theory.sections.map((s) => `
+              <div class="theory-block">
+                <h3>${escapeHtml(s.heading)}</h3>
+                <p>${escapeHtml(s.text)}</p>
+                ${s.bullets && s.bullets.length ? `<ul>${s.bullets.map((b) => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : ''}
+              </div>`).join('')}
+          </div>` : ''}
+
+        ${theory.howItWorks && theory.howItWorks.length ? `
+          <div class="theory-steps-wrap">
+            <h3>How It Works (Step by Step)</h3>
+            <ol class="theory-steps">
+              ${theory.howItWorks.map((step, i) => `
+                <li>
+                  <span class="theory-step-num">${i + 1}</span>
+                  <span>${escapeHtml(step)}</span>
+                </li>`).join('')}
+            </ol>
+          </div>` : ''}
+
+        ${theory.keyTerms && theory.keyTerms.length ? `
+          <div class="glossary-wrap">
+            <h3>Important Words Made Simple</h3>
+            <div class="glossary-grid">
+              ${theory.keyTerms.map(([term, def]) => `
+                <div class="glossary-item">
+                  <strong>${escapeHtml(term)}</strong>
+                  <span>${escapeHtml(def)}</span>
+                </div>`).join('')}
+            </div>
+          </div>` : ''}
+
+        ${(theory.commonMistakes && theory.commonMistakes.length) || (theory.takeaways && theory.takeaways.length) ? `
+          <div class="theory-callouts">
+            ${theory.commonMistakes && theory.commonMistakes.length ? `
+              <div class="mistakes-box">
+                <h3>⚠ Common Mistakes to Avoid</h3>
+                <ul>${theory.commonMistakes.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+              </div>` : ''}
+            ${theory.takeaways && theory.takeaways.length ? `
+              <div class="takeaways-box">
+                <h3>✓ Key Takeaways</h3>
+                <ul>${theory.takeaways.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
+              </div>` : ''}
+          </div>` : ''}
+      </section>` : '';
+
     const noteText = notes[m.id] || '';
+    const lessonProblems = getProblems(m.id);
+    const solvedCount = getSolvedForLesson(m.id);
+    const problemsHtml = lessonProblems.length ? `
+      <section class="problems-section" id="sec-problems" aria-label="Practice coding problems">
+        <div class="problems-head">
+          <div>
+            <h2>Practice Coding Problems (${lessonProblems.length})</h2>
+            <p>Try each problem yourself first, then reveal the runnable solution &amp; explanation.</p>
+          </div>
+          <span class="badge ${solvedCount === lessonProblems.length ? 'ok' : 'ac'}" id="prob-counter">${solvedCount} / ${lessonProblems.length} solved</span>
+        </div>
+        <div class="problems-list" id="problems-list">
+          ${lessonProblems.map((prob, idx) => {
+            const key = `${m.id}:${idx}`;
+            const isSolved = solved.has(key);
+            const pLang = prob.lang || lang;
+            const diffClass = prob.difficulty === 'Hard' ? 'diff-hard' : prob.difficulty === 'Medium' ? 'diff-medium' : 'diff-easy';
+            const pLineNums = prob.code.split('\n').map((_, i) => i + 1).join('\n');
+            return `
+              <details class="problem-card ${isSolved ? 'solved' : ''}" data-prob-idx="${idx}" ${idx === 0 ? 'open' : ''}>
+                <summary class="problem-summary">
+                  <div class="problem-summary-left">
+                    <span class="problem-num">${isSolved ? '✓' : idx + 1}</span>
+                    <span class="problem-title">${escapeHtml(prob.title)}</span>
+                  </div>
+                  <div class="problem-summary-right">
+                    <span class="diff-badge ${diffClass}">${escapeHtml(prob.difficulty)}</span>
+                    <span class="prob-chev" aria-hidden="true">▾</span>
+                  </div>
+                </summary>
+                <div class="problem-body">
+                  <p class="problem-prompt">${escapeHtml(prob.prompt)}</p>
+                  <div class="problem-actions">
+                    ${prob.hint ? `<button type="button" class="btn sm ghost" data-toggle-hint="${idx}">💡 Show Hint</button>` : ''}
+                    <button type="button" class="btn sm soft" data-toggle-sol="${idx}">Show Solution &amp; Explanation</button>
+                    <button type="button" class="btn sm ${isSolved ? 'ok' : 'ghost'}" data-toggle-solved="${idx}">${isSolved ? '✓ Solved' : 'Mark Solved'}</button>
+                  </div>
+                  ${prob.hint ? `<div class="prob-hint" id="prob-hint-${idx}" hidden><strong>Hint:</strong> ${escapeHtml(prob.hint)}</div>` : ''}
+                  <div class="prob-solution" id="prob-sol-${idx}" hidden>
+                    <div class="code-lab">
+                      <div class="code-lab-head">
+                        <div class="code-lab-left">
+                          <span class="win-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                          <span class="code-lang">${escapeHtml(pLang)}</span>
+                        </div>
+                        <div class="code-actions">
+                          <button type="button" class="code-btn" data-copy-prob="${idx}">${ICONS.copy} <span>Copy code</span></button>
+                          <a class="code-btn primary" data-colab-prob="${idx}" href="https://colab.new" target="_blank" rel="noopener">Open in Colab ${ICONS.external}</a>
+                        </div>
+                      </div>
+                      <div class="code-body">
+                        <div class="code-lines" aria-hidden="true">${pLineNums}</div>
+                        <pre class="code-pre"><code>${highlightCode(prob.code, pLang)}</code></pre>
+                      </div>
+                    </div>
+                    <div class="prob-explain">
+                      <strong>Explanation:</strong> ${escapeHtml(prob.explanation)}
+                    </div>
+                  </div>
+                </div>
+              </details>`;
+          }).join('')}
+        </div>
+      </section>` : '';
 
     appEl.innerHTML = `
       <div class="mobile-lesson-bar">
@@ -859,8 +1018,17 @@
               <strong>Key note:</strong> ${m.p}
             </div>
 
-            ${codeBlockHtml}
-            ${quizHtml}
+            <div class="lesson-jump-bar" aria-label="Jump to section">
+              ${theory ? '<a href="#sec-theory" data-jump="sec-theory">📖 Theory Guide</a>' : ''}
+              ${m.c ? '<a href="#sec-code" data-jump="sec-code">💻 Example Code</a>' : ''}
+              ${lessonProblems.length ? `<a href="#sec-problems" data-jump="sec-problems">🧩 ${lessonProblems.length} Practice Problems</a>` : ''}
+              ${m.q ? '<a href="#sec-quiz" data-jump="sec-quiz">✓ Quick Check</a>' : ''}
+            </div>
+
+            ${theoryHtml}
+            ${m.c ? `<div id="sec-code">${codeBlockHtml}</div>` : codeBlockHtml}
+            ${problemsHtml}
+            ${m.q ? `<div id="sec-quiz">${quizHtml}</div>` : quizHtml}
 
             <details class="notes-box" ${noteText ? 'open' : ''}>
               <summary>
@@ -884,6 +1052,15 @@
           </p>
         </div>
       </div>`;
+
+    // Initialize smooth section jump links (keeps hash routing untouched!)
+    document.querySelectorAll('.lesson-jump-bar a[data-jump]').forEach((link) => {
+      link.addEventListener('click', (e) => {
+        e.preventDefault();
+        const el = document.getElementById(link.dataset.jump);
+        if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+    });
 
     // Initialize interactive demo
     if (m.demo && DEMO_REGISTRY[m.demo]) {
@@ -988,6 +1165,74 @@
       bmBtn.innerHTML = `${nowSaved ? ICONS.bookmarkFilled : ICONS.bookmark}<span>${nowSaved ? 'Saved' : 'Save'}</span>`;
       showToast(nowSaved ? 'Bookmarked for later' : 'Removed from bookmarks');
     });
+
+    // Practice coding problems interactions
+    const probList = $('#problems-list');
+    if (probList) {
+      probList.addEventListener('click', (e) => {
+        const hintBtn = e.target.closest('button[data-toggle-hint]');
+        if (hintBtn) {
+          const idx = hintBtn.dataset.toggleHint;
+          const el = $(`#prob-hint-${idx}`);
+          const nowHidden = !el.hidden;
+          el.hidden = nowHidden;
+          hintBtn.textContent = nowHidden ? '💡 Show Hint' : '💡 Hide Hint';
+          return;
+        }
+        const solBtn = e.target.closest('button[data-toggle-sol]');
+        if (solBtn) {
+          const idx = solBtn.dataset.toggleSol;
+          const el = $(`#prob-sol-${idx}`);
+          const nowHidden = !el.hidden;
+          el.hidden = nowHidden;
+          solBtn.textContent = nowHidden ? 'Show Solution & Explanation' : 'Hide Solution';
+          return;
+        }
+        const solvedBtn = e.target.closest('button[data-toggle-solved]');
+        if (solvedBtn) {
+          const idx = Number(solvedBtn.dataset.toggleSolved);
+          const key = `${m.id}:${idx}`;
+          const nowSolved = !solved.has(key);
+          if (nowSolved) solved.add(key);
+          else solved.delete(key);
+          saveJSON(STORAGE_KEYS.solved, [...solved]);
+
+          const card = solvedBtn.closest('.problem-card');
+          card.classList.toggle('solved', nowSolved);
+          card.querySelector('.problem-num').textContent = nowSolved ? '✓' : String(idx + 1);
+          solvedBtn.className = 'btn sm ' + (nowSolved ? 'ok' : 'ghost');
+          solvedBtn.textContent = nowSolved ? '✓ Solved' : 'Mark Solved';
+
+          const sc = getSolvedForLesson(m.id);
+          const counter = $('#prob-counter');
+          counter.textContent = `${sc} / ${lessonProblems.length} solved`;
+          counter.className = 'badge ' + (sc === lessonProblems.length ? 'ok' : 'ac');
+          showToast(nowSolved ? 'Problem marked solved! ✓' : 'Marked unsolved');
+          return;
+        }
+        const cpProb = e.target.closest('button[data-copy-prob]');
+        if (cpProb) {
+          const idx = Number(cpProb.dataset.copyProb);
+          copyText(lessonProblems[idx].code, () => {
+            cpProb.classList.add('copied');
+            cpProb.querySelector('span').textContent = 'Copied ✓';
+            showToast('Solution copied to clipboard!');
+            setTimeout(() => {
+              cpProb.classList.remove('copied');
+              if (cpProb.querySelector('span')) cpProb.querySelector('span').textContent = 'Copy code';
+            }, 2000);
+          });
+          return;
+        }
+        const colabProb = e.target.closest('a[data-colab-prob]');
+        if (colabProb) {
+          const idx = Number(colabProb.dataset.colabProb);
+          copyText(lessonProblems[idx].code, () => {
+            showToast('Solution copied! Paste into your new Colab cell.');
+          });
+        }
+      });
+    }
 
     // Quiz interaction
     if (m.q) {
