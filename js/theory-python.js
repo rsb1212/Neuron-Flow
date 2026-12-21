@@ -266,7 +266,12 @@ Object.assign(LESSON_THEORY, {
     takeaways: [
       'Check Python’s standard library before writing utility code from scratch.',
       'Organize growing projects into clean, clearly named modules.'
-    ]
+    ],
+    realWorld: {
+      description: 'A small sentiment-analysis project can keep the command-line app, text-cleaning functions, and input data in separate files. The app imports the reusable function, while tests can exercise that function without running the whole app.',
+      files: 'sentiment_app/\n  app.py\n  text_utils.py\n  data/\n    reviews.txt',
+      code: '# app.py\nfrom pathlib import Path\nfrom text_utils import normalize_review\n\nreviews_path = Path(\"data/reviews.txt\")\nwith reviews_path.open(encoding=\"utf-8\") as reviews:\n    cleaned = [normalize_review(line) for line in reviews]\n\n# text_utils.py\ndef normalize_review(text):\n    return \" \".join(text.lower().split())'
+    }
   },
 
   c6: {

@@ -2068,6 +2068,16 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   margin: 0 0 12px;
   color: var(--ink);
 }
+.theory-realworld-code {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  border-radius: var(--radius-sm);
+  background: var(--code-bg);
+  color: var(--code-ink);
+  font: 12.5px/1.6 var(--font-mono);
+  white-space: pre;
+}
 .theory-steps {
   margin: 0;
   padding: 0;

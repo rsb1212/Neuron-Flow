@@ -56,6 +56,9 @@
   function getTheory(lessonId) {
     return (window.LESSON_THEORY && window.LESSON_THEORY[lessonId]) || null;
   }
+  function getTheoryResources(trackId) {
+    return (window.THEORY_RESOURCES && window.THEORY_RESOURCES[trackId]) || null;
+  }
   function getProblems(lessonId) {
     return (window.PRACTICE_PROBLEMS && window.PRACTICE_PROBLEMS[lessonId]) || [];
   }
@@ -825,6 +828,7 @@
       </section>` : '';
 
     const theory = getTheory(m.id);
+    const theoryResources = getTheoryResources(m.track);
     const theoryHtml = theory ? `
       <section class="theory-section" id="sec-theory" aria-label="Detailed theory guide">
         <div class="theory-head">
@@ -892,6 +896,26 @@
                 <h3>✓ Key Takeaways</h3>
                 <ul>${theory.takeaways.map((x) => `<li>${escapeHtml(x)}</li>`).join('')}</ul>
               </div>` : ''}
+          </div>` : ''}
+
+        ${theory.realWorld ? `
+          <div class="theory-steps-wrap">
+            <h3>Real-World Module Example</h3>
+            <p>${escapeHtml(theory.realWorld.description)}</p>
+            ${theory.realWorld.files ? `<pre class="theory-realworld-code"><code>${escapeHtml(theory.realWorld.files)}</code></pre>` : ''}
+            ${theory.realWorld.code ? `<pre class="theory-realworld-code"><code>${escapeHtml(theory.realWorld.code)}</code></pre>` : ''}
+          </div>` : ''}
+
+        ${theoryResources && theoryResources.links.length ? `
+          <div class="glossary-wrap">
+            <h3>Further Reading: ${escapeHtml(theoryResources.title)}</h3>
+            <div class="glossary-grid">
+              ${theoryResources.links.map((link) => `
+                <div class="glossary-item">
+                  <a href="${escapeHtml(link.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.title)} ↗</a>
+                  <span>${escapeHtml(link.description)}</span>
+                </div>`).join('')}
+            </div>
           </div>` : ''}
       </section>` : '';
 
